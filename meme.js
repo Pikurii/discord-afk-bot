@@ -1,74 +1,123 @@
 import path from "path";
+import fs from "fs";
+import { fileURLToPath } from "url";
 import Canvas, { registerFont } from "canvas";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let memeFont = "sans-serif";
 
 try {
-    registerFont(path.resolve(process.cwd(), "assets/fonts/Impact.ttf"), { family: "Impact" });
-    memeFont = "Impact";
+    // Cari font Impact di assets/fonts relatif ke file ini atau cwd
+    const fontPath = path.resolve(__dirname, "assets/fonts/Impact.ttf");
+    if (fs.existsSync(fontPath)) {
+        registerFont(fontPath, { family: "Impact" });
+        memeFont = "Impact";
+    } else {
+        const cwdFontPath = path.resolve(process.cwd(), "assets/fonts/Impact.ttf");
+        if (fs.existsSync(cwdFontPath)) {
+            registerFont(cwdFontPath, { family: "Impact" });
+            memeFont = "Impact";
+        }
+    }
 } catch (error) {
     console.warn("[MEME] Font Impact tidak bisa dipakai, fallback ke font sistem:", error.message);
 }
 
 // Fungsi otomatis untuk memotong teks jika terlalu panjang agar tidak keluar dari gambar
 const wrapText = (ctx, text, maxWidth) => {
-    if (ctx.measureText(text).width < maxWidth) return [text];
-    const words = text.split(" ");
+    if (!text) return [];
+    const cleanText = String(text).trim();
+    if (!cleanText) return [];
+    if (ctx.measureText(cleanText).width <= maxWidth) return [cleanText];
+
+    const words = cleanText.split(/\s+/);
     const lines = [];
-    let line = "";
-    
+    let currentLine = "";
+
     while (words.length > 0) {
-        if (ctx.measureText(`${line}${words[0]}`).width < maxWidth) {
-            line += `${words.shift()} `;
+        const nextWord = words[0];
+        const testLine = currentLine ? `${currentLine} ${nextWord}` : nextWord;
+
+        if (ctx.measureText(testLine).width <= maxWidth) {
+            currentLine = testLine;
+            words.shift();
         } else {
-            lines.push(line.trim());
-            line = "";
+            if (currentLine) {
+                lines.push(currentLine);
+                currentLine = "";
+            } else {
+                // Kata tunggal lebih panjang dari maxWidth, tetap masukkan agar tidak memicu infinite loop
+                lines.push(words.shift());
+            }
         }
-        if (words.length === 0) lines.push(line.trim());
     }
+
+    if (currentLine) {
+        lines.push(currentLine);
+    }
+
     return lines;
 };
 
-const generateMeme = async (imageSrc, topText, bottomText) => {
-    const base = await Canvas.loadImage(imageSrc);
+const generateMeme = async (imageSrc, topText = "", bottomText = "") => {
+    if (!imageSrc) {
+        throw new Error("[MEME] Parameter imageSrc wajib diisi!");
+    }
+
+    // Resolusi path gambar jika berupa string path relatif
+    let resolvedImage = imageSrc;
+    if (typeof imageSrc === "string" && !imageSrc.startsWith("http") && !path.isAbsolute(imageSrc)) {
+        const cwdPath = path.resolve(process.cwd(), imageSrc);
+        const dirPath = path.resolve(__dirname, imageSrc);
+        resolvedImage = fs.existsSync(cwdPath) ? cwdPath : dirPath;
+    }
+
+    const base = await Canvas.loadImage(resolvedImage);
     const canvas = Canvas.createCanvas(base.width, base.height);
     const ctx = canvas.getContext("2d");
 
     // Gambar background asli
     ctx.drawImage(base, 0, 0);
 
-    // Konfigurasi style teks
-    const fontSize = Math.round(base.height / 10);
+    // Konfigurasi style teks meme
+    const fontSize = Math.max(16, Math.round(base.height / 10));
     ctx.font = `bold ${fontSize}px ${memeFont}`;
     ctx.textAlign = "center";
-    ctx.lineWidth = 5;
+    ctx.lineWidth = Math.max(4, Math.round(fontSize / 8));
+    ctx.lineJoin = "round";
     ctx.strokeStyle = "black";
+    ctx.fillStyle = "white";
+
+    const padding = 20;
+    const maxWidth = Math.max(50, base.width - padding * 2);
+    const lineSpacing = 10;
 
     // Gambar Teks Atas
-    ctx.textBaseline = "top";
-    const topLines = wrapText(ctx, topText, base.width - 20);
-    if (topLines) {
+    if (topText) {
+        ctx.textBaseline = "top";
+        const topLines = wrapText(ctx, topText, maxWidth);
         topLines.forEach((line, i) => {
-            const textHeight = i * fontSize + i * 10 + 10;
+            const textHeight = padding + i * (fontSize + lineSpacing);
             ctx.strokeText(line, base.width / 2, textHeight);
-            ctx.fillStyle = "white";
             ctx.fillText(line, base.width / 2, textHeight);
         });
     }
 
     // Gambar Teks Bawah
-    ctx.textBaseline = "bottom";
-    const bottomLines = wrapText(ctx, bottomText, base.width - 20);
-    if (bottomLines) {
-        const initial = base.height - (bottomLines.length - 1) * fontSize - (bottomLines.length - 1) * 10 - 10;
-        bottomLines.forEach((line, i) => {
-            const textHeight = initial + i * fontSize + i * 10;
-            ctx.strokeText(line, base.width / 2, textHeight);
-            ctx.fillStyle = "white";
-            ctx.fillText(line, base.width / 2, textHeight);
-        });
+    if (bottomText) {
+        ctx.textBaseline = "bottom";
+        const bottomLines = wrapText(ctx, bottomText, maxWidth);
+        if (bottomLines.length > 0) {
+            const initial = base.height - padding - (bottomLines.length - 1) * (fontSize + lineSpacing);
+            bottomLines.forEach((line, i) => {
+                const textHeight = initial + i * (fontSize + lineSpacing);
+                ctx.strokeText(line, base.width / 2, textHeight);
+                ctx.fillText(line, base.width / 2, textHeight);
+            });
+        }
     }
-      
+
     return canvas.toBuffer();
 };
 

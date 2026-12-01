@@ -1,0 +1,12 @@
+services:
+  krab-bot:
+    build: .
+    container_name: krab-nganggur-bot
+    restart: unless-stopped
+    ports:
+      - "3010:3010"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - PORT=3010
+      - TZ=Asia/Jakarta

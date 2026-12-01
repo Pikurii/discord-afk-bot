@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Si Krab Nganggur Bot — Dashboard</title>
+    <style>
+        :root {
+            --bg: #0f1117;
+            --card: #181b24;
+            --card-border: #262b38;
+            --input-bg: #11131a;
+            --text: #e6e8ef;
+            --muted: #8b92a5;
+            --primary: #5865f2;
+            --primary-hover: #4752c4;
+            --green: #23a55a;
+            --yellow: #f0b232;
+            --red: #f23f43;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+            padding: 24px 16px 48px;
+        }
+        .container { max-width: 980px; margin: 0 auto; }
+        header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+        .title-group h1 { font-size: 1.5rem; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+        .title-group p { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            background: rgba(255,255,255,0.06);
+            border: 1px solid var(--card-border);
+        }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+        .dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); }
+        .dot.connecting { background: var(--yellow); }
+        .dot.error { background: var(--red); }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 14px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 16px;
+        }
+        .stat-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+        .stat-value { font-size: 1.1rem; font-weight: 700; margin-top: 6px; word-break: break-word; }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1.3fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 820px) {
+            .main-grid { grid-template-columns: 1fr; }
+        }
+
+        .card {
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 20px;
+        }
+        .card h2 {
+            font-size: 1.05rem;
+            font-weight: 600;
+            margin-bottom: 16px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .form-group { margin-bottom: 15px; }
+        label {
+            display: block;
+            font-size: 0.86rem;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+        .hint { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+        input[type="text"], input[type="password"], input[type="date"], select {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--card-border);
+            background: var(--input-bg);
+            color: var(--text);
+            font-size: 0.92rem;
+            outline: none;
+            transition: border-color 0.15s;
+        }
+        input:focus, select:focus { border-color: var(--primary); }
+
+        .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        @media (max-width: 520px) { .row-2 { grid-template-columns: 1fr; } }
+
+        .toggle-row {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            margin: 14px 0 18px;
+        }
+        .toggle-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        .toggle-item input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+
+        .btn-group { display: flex; flex-wrap: wrap; gap: 10px; }
+        button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.15s, background 0.15s;
+            color: #fff;
+        }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-primary { background: var(--primary); }
+        .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+        .btn-green { background: var(--green); }
+        .btn-green:hover:not(:disabled) { opacity: 0.9; }
+        .btn-secondary { background: #2b3040; }
+        .btn-secondary:hover:not(:disabled) { background: #363c50; }
+
+        .alert {
+            padding: 10px 14px;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            margin-bottom: 16px;
+            display: none;
+        }
+        .alert.show { display: block; }
+        .alert.success { background: rgba(35, 165, 90, 0.15); border: 1px solid var(--green); color: #86efac; }
+        .alert.error { background: rgba(242, 63, 67, 0.15); border: 1px solid var(--red); color: #fca5a5; }
+
+        .preview-box {
+            background: var(--input-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 10px;
+            text-align: center;
+            margin-bottom: 14px;
+        }
+        .preview-box img {
+            max-width: 100%;
+            border-radius: 6px;
+            display: block;
+            margin: 0 auto;
+        }
+
+        .logs-box {
+            margin-top: 20px;
+            background: var(--input-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 12px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.8rem;
+            max-height: 220px;
+            overflow-y: auto;
+            color: #b5bac9;
+        }
+        .log-line { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.03); }
+        .channel-select { margin-bottom: 6px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <div class="title-group">
+            <h1>🦀 Si Krab Nganggur Bot</h1>
+            <p>Panel Pengaturan &amp; Monitoring Bot Discord</p>
+        </div>
+        <div class="badge" id="botBadge">
+            <span class="dot" id="botDot"></span>
+            <span id="botBadgeText">Memuat status...</span>
+        </div>
+    </header>
+
+    <div id="alertBox" class="alert"></div>
+
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-label">Akun Bot</div>
+            <div class="stat-value" id="statBotTag">-</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Voice Channel</div>
+            <div class="stat-value" id="statVoice">-</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Counter Hari Ini</div>
+            <div class="stat-value" id="statDay">-</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Jadwal Cron</div>
+            <div class="stat-value" id="statCron">-</div>
+        </div>
+    </div>
+
+    <div class="main-grid">
+        <!-- Form Konfigurasi -->
+        <div class="card">
+            <h2>⚙️ Konfigurasi Bot</h2>
+            <form id="configForm">
+                <div class="form-group">
+                    <label for="token">Bot Token Discord</label>
+                    <input type="password" id="token" placeholder="Masukkan token bot dari Discord Developer Portal" autocomplete="off" />
+                    <div class="hint" id="tokenHint">Belum ada token tersimpan.</div>
+                </div>
+
+                <div class="form-group">
+                    <label for="channelId">Voice Channel (Tempat Bot Standby 24/7)</label>
+                    <select id="voiceSelect" class="channel-select" style="display:none;"></select>
+                    <input type="text" id="channelId" placeholder="Contoh: 1515933402270924820" />
+                    <div class="hint" id="voiceHint">Jika token sudah aktif, daftar Voice Channel akan muncul otomatis di atas.</div>
+                </div>
+
+                <div class="form-group">
+                    <label for="textChannelId">Text Channel (Tempat Kirim Meme Harian)</label>
+                    <select id="textSelect" class="channel-select" style="display:none;"></select>
+                    <input type="text" id="textChannelId" placeholder="Contoh: 1515933402270924820" />
+                    <div class="hint" id="textHint">Jika token sudah aktif, daftar Text Channel akan muncul otomatis di atas.</div>
+                </div>
+
+                <div class="row-2">
+                    <div class="form-group">
+                        <label for="startDate">Tanggal Mulai (START_DATE)</label>
+                        <input type="date" id="startDate" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="timezone">Timezone</label>
+                        <input type="text" id="timezone" value="Asia/Jakarta" />
+                    </div>
+                </div>
+
+                <div class="row-2">
+                    <div class="form-group">
+                        <label for="cronPreset">Preset Jadwal Kirim Meme</label>
+                        <select id="cronPreset">
+                            <option value="0 3 * * *">Setiap 03:00 Pagi</option>
+                            <option value="0 6 * * *">Setiap 06:00 Pagi</option>
+                            <option value="0 9 * * *">Setiap 09:00 Pagi</option>
+                            <option value="0 12 * * *">Setiap 12:00 Siang</option>
+                            <option value="0 0 * * *">Setiap 00:00 Tengah Malam</option>
+                            <option value="custom">Custom Cron...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="cron">Ekspresi Cron</label>
+                        <input type="text" id="cron" value="0 3 * * *" required />
+                    </div>
+                </div>
+
+                <div class="toggle-row">
+                    <label class="toggle-item">
+                        <input type="checkbox" id="selfMute" checked /> Self Mute
+                    </label>
+                    <label class="toggle-item">
+                        <input type="checkbox" id="selfDeaf" checked /> Self Deaf
+                    </label>
+                </div>
+
+                <div class="btn-group">
+                    <button type="submit" class="btn-primary" id="saveBtn">💾 Simpan &amp; Terapkan</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Preview & Aksi -->
+        <div class="card">
+            <h2>🖼️ Preview &amp; Kontrol</h2>
+            <div class="preview-box">
+                <img id="memePreview" src="/api/preview-meme" alt="Preview Meme Hari Ini" />
+            </div>
+            <div class="btn-group">
+                <button type="button" class="btn-green" id="testMemeBtn">📤 Test Kirim Meme</button>
+                <button type="button" class="btn-secondary" id="reconnectBtn">🔄 Reconnect Voice</button>
+                <button type="button" class="btn-secondary" id="refreshBtn">↻ Refresh</button>
+            </div>
+
+            <div class="logs-box" id="logsBox">
+                <div class="log-line">Memuat log...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const el = (id) => document.getElementById(id);
+
+    const showAlert = (msg, type = "success") => {
+        const box = el("alertBox");
+        box.textContent = msg;
+        box.className = `alert show ${type}`;
+        setTimeout(() => box.classList.remove("show"), 6000);
+    };
+
+    const populateChannelSelect = (selectEl, inputEl, guilds, typeFilter) => {
+        const options = [];
+        guilds.forEach((g) => {
+            g.channels
+                .filter((c) => c.type === typeFilter)
+                .forEach((c) => {
+                    options.push({ id: c.id, label: `[${g.name}] #${c.name}` });
+                });
+        });
+
+        if (options.length === 0) {
+            selectEl.style.display = "none";
+            return;
+        }
+
+        selectEl.innerHTML = `<option value="">-- Pilih dari daftar server Discord --</option>` +
+            options.map((o) => `<option value="${o.id}">${o.label}</option>`).join("");
+        selectEl.value = options.some((o) => o.id === inputEl.value) ? inputEl.value : "";
+        selectEl.style.display = "block";
+    };
+
+    el("voiceSelect").addEventListener("change", (e) => {
+        if (e.target.value) el("channelId").value = e.target.value;
+    });
+    el("textSelect").addEventListener("change", (e) => {
+        if (e.target.value) el("textChannelId").value = e.target.value;
+    });
+
+    el("cronPreset").addEventListener("change", (e) => {
+        if (e.target.value !== "custom") {
+            el("cron").value = e.target.value;
+        }
+    });
+
+    el("startDate").addEventListener("change", () => {
+        const sd = el("startDate").value;
+        const tz = el("timezone").value || "Asia/Jakarta";
+        el("memePreview").src = `/api/preview-meme?startDate=${encodeURIComponent(sd)}&timezone=${encodeURIComponent(tz)}&t=${Date.now()}`;
+    });
+
+    let formInitialized = false;
+
+    const loadStatus = async (forceFillForm = false) => {
+        try {
+            const res = await fetch("/api/status");
+            const data = await res.json();
+            const { state, config, currentDay, guilds } = data;
+
+            // Badge status
+            const dot = el("botDot");
+            const badgeText = el("botBadgeText");
+            dot.className = "dot";
+            if (state.botStatus === "online") {
+                dot.classList.add("online");
+                badgeText.textContent = "Bot Online";
+            } else if (state.botStatus === "menghubungkan") {
+                dot.classList.add("connecting");
+                badgeText.textContent = "Menghubungkan...";
+            } else if (state.botStatus === "error") {
+                dot.classList.add("error");
+                badgeText.textContent = "Error Login";
+            } else {
+                badgeText.textContent = "Belum Dikonfigurasi";
+            }
+
+            el("statBotTag").textContent = state.botTag || (state.botError ? `Error: ${state.botError}` : "Belum Login");
+            el("statVoice").textContent = state.voiceStatus === "terhubung"
+                ? `🟢 ${state.voiceChannelName || config.channelId}`
+                : `⚪ ${state.voiceStatus || "Terputus"}`;
+            el("statDay").textContent = currentDay !== null ? `DAY ${currentDay}` : "-";
+            el("statCron").textContent = `${config.cron} (${config.timezone})`;
+
+            if (!formInitialized || forceFillForm) {
+                el("tokenHint").textContent = config.hasToken
+                    ? `Token tersimpan (${config.maskedToken}). Kosongkan kolom jika tidak ingin mengganti.`
+                    : "Belum ada token tersimpan. Masukkan token bot Discord Anda.";
+                el("channelId").value = config.channelId || "";
+                el("textChannelId").value = config.textChannelId || "";
+                el("startDate").value = config.startDate || "";
+                el("timezone").value = config.timezone || "Asia/Jakarta";
+                el("cron").value = config.cron || "0 3 * * *";
+                el("selfMute").checked = Boolean(config.selfMute);
+                el("selfDeaf").checked = Boolean(config.selfDeaf);
+
+                const presetEl = el("cronPreset");
+                const hasPreset = Array.from(presetEl.options).some((o) => o.value === config.cron);
+                presetEl.value = hasPreset ? config.cron : "custom";
+
+                formInitialized = true;
+            }
+
+            populateChannelSelect(el("voiceSelect"), el("channelId"), guilds || [], "voice");
+            populateChannelSelect(el("textSelect"), el("textChannelId"), guilds || [], "text");
+
+            // Logs
+            const logsBox = el("logsBox");
+            if (state.logs && state.logs.length > 0) {
+                logsBox.innerHTML = state.logs
+                    .slice()
+                    .reverse()
+                    .map((l) => `<div class="log-line">${l.replace(/</g, "&lt;")}</div>`)
+                    .join("");
+            } else {
+                logsBox.innerHTML = `<div class="log-line">Belum ada log aktivitas.</div>`;
+            }
+        } catch (err) {
+            console.error("Gagal memuat status:", err);
+        }
+    };
+
+    el("configForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = el("saveBtn");
+        btn.disabled = true;
+        btn.textContent = "Menyimpan...";
+
+        try {
+            const payload = {
+                token: el("token").value.trim(),
+                channelId: el("channelId").value.trim(),
+                textChannelId: el("textChannelId").value.trim(),
+                startDate: el("startDate").value.trim(),
+                timezone: el("timezone").value.trim(),
+                cron: el("cron").value.trim(),
+                selfMute: el("selfMute").checked,
+                selfDeaf: el("selfDeaf").checked,
+            };
+
+            const res = await fetch("/api/config", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Gagal menyimpan");
+
+            el("token").value = "";
+            showAlert(data.message, "success");
+            el("memePreview").src = `/api/preview-meme?t=${Date.now()}`;
+            await loadStatus(true);
+        } catch (err) {
+            showAlert(err.message, "error");
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "💾 Simpan & Terapkan";
+        }
+    });
+
+    el("testMemeBtn").addEventListener("click", async () => {
+        const btn = el("testMemeBtn");
+        btn.disabled = true;
+        try {
+            const res = await fetch("/api/test-meme", { method: "POST" });
+            const data = await res.json();
+            showAlert(data.message, data.success ? "success" : "error");
+            await loadStatus(false);
+        } catch (err) {
+            showAlert(err.message, "error");
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    el("reconnectBtn").addEventListener("click", async () => {
+        const btn = el("reconnectBtn");
+        btn.disabled = true;
+        try {
+            const res = await fetch("/api/reconnect-voice", { method: "POST" });
+            const data = await res.json();
+            showAlert(data.message, "success");
+            setTimeout(() => loadStatus(false), 1500);
+        } catch (err) {
+            showAlert(err.message, "error");
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    el("refreshBtn").addEventListener("click", () => {
+        el("memePreview").src = `/api/preview-meme?t=${Date.now()}`;
+        loadStatus(false);
+    });
+
+    loadStatus(true);
+    setInterval(() => loadStatus(false), 5000);
+</script>
+</body>
+</html>
