@@ -1,12 +1,13 @@
 import "dotenv/config";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import cron from "node-cron";
-import { Client, GatewayIntentBits, ChannelType } from "discord.js";
+import { Client, GatewayIntentBits, ChannelType, ActivityType } from "discord.js";
 import { joinVoiceChannel, VoiceConnectionStatus, getVoiceConnection } from "@discordjs/voice";
 import { DateTime } from "luxon";
 import generateMeme from "./meme.js";
-import { loadConfig } from "./config.js";
+import { loadConfig, getDataDir } from "./config.js";
 import { startDashboardServer } from "./server.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,6 +30,7 @@ const runtimeState = {
     botError: "",
     voiceStatus: "terputus", // terputus | menghubungkan | terhubung
     voiceChannelName: "",
+    voiceConnectedAt: null,
     logs: [],
 };
 
@@ -73,7 +75,12 @@ const scheduleReconnect = () => {
 
     const now = Date.now();
     const cooldown = now - lastRecoveryAt < 2000 ? 2000 : 0;
-    const delay = Math.max(getReconnectDelay(), cooldown);
+    let delay = Math.max(getReconnectDelay(), cooldown);
+
+    if (recoveryCooldownActive) {
+        delay = Math.max(delay, disconnectAttempts >= 4 ? 30000 : 15000);
+        addLog(`[RECOVER] Gangguan berulang terdeteksi, menunda reconnect selama ${delay / 1000} detik...`);
+    }
 
     reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
@@ -137,6 +144,7 @@ const connectToVoice = async () => {
             resetReconnectState();
             runtimeState.voiceStatus = "terhubung";
             runtimeState.voiceChannelName = channel.name;
+            runtimeState.voiceConnectedAt = Date.now();
             addLog(`[GUARD] Bot sukses terhubung di VC ${channel.name}!`);
             isConnecting = false;
         });
@@ -145,6 +153,7 @@ const connectToVoice = async () => {
             disconnectAttempts += 1;
             markDisconnect();
             runtimeState.voiceStatus = "terputus";
+            runtimeState.voiceConnectedAt = null;
             addLog(`[GUARD] Deteksi Terputus! Memulai reconnect ke-${disconnectAttempts}...`);
             connection.destroy();
             isConnecting = false;
@@ -156,6 +165,7 @@ const connectToVoice = async () => {
             disconnectAttempts += 1;
             markDisconnect();
             runtimeState.voiceStatus = "terputus";
+            runtimeState.voiceConnectedAt = null;
             addLog(`[GUARD] Koneksi voice dihancurkan. Menyiapkan reconnect ke-${disconnectAttempts}...`);
             isConnecting = false;
             scheduleReconnect();
@@ -165,6 +175,7 @@ const connectToVoice = async () => {
             disconnectAttempts += 1;
             markDisconnect();
             runtimeState.voiceStatus = "terputus";
+            runtimeState.voiceConnectedAt = null;
             addLog(`[ERROR] Masalah jaringan suara Discord: ${error.message}`, true);
             isConnecting = false;
             scheduleReconnect();
@@ -172,6 +183,7 @@ const connectToVoice = async () => {
     } catch (e) {
         disconnectAttempts += 1;
         runtimeState.voiceStatus = "terputus";
+        runtimeState.voiceConnectedAt = null;
         addLog(`[ERROR] Gagal total saat mencoba masuk Voice: ${e.message}`, true);
         isConnecting = false;
         scheduleReconnect();
@@ -189,9 +201,22 @@ const calculateDay = (startDateStr, timezone) => {
 const generateCurrentMemeBuffer = async (override = {}) => {
     const cfg = loadConfig();
     const diff = calculateDay(override.startDate || cfg.startDate, override.timezone || cfg.timezone);
-    const textAtas = `DAY ${diff} NGANGGUR`;
-    const textBawah = `YAA.... HARI KE-${diff}`;
-    const buffer = await generateMeme(MEME_TEMPLATE, textAtas, textBawah);
+
+    const rawTop = typeof override.topText === "string" ? override.topText : cfg.topText;
+    const rawBottom = typeof override.bottomText === "string" ? override.bottomText : cfg.bottomText;
+
+    const textAtas = (rawTop ?? "").replace(/\{day\}/gi, String(diff));
+    const textBawah = (rawBottom ?? "").replace(/\{day\}/gi, String(diff));
+
+    let templatePath = MEME_TEMPLATE;
+    if (cfg.customImage) {
+        const candidate = path.join(getDataDir(), path.basename(cfg.customImage));
+        if (fs.existsSync(candidate)) {
+            templatePath = candidate;
+        }
+    }
+
+    const buffer = await generateMeme(templatePath, textAtas, textBawah);
     return { buffer, diff };
 };
 
@@ -259,6 +284,18 @@ const cleanupBot = async () => {
     }
     runtimeState.voiceStatus = "terputus";
     runtimeState.voiceChannelName = "";
+    runtimeState.voiceConnectedAt = null;
+};
+
+const updateBotPresence = (targetClient = client) => {
+    if (!targetClient || !targetClient.isReady() || !targetClient.user) return;
+    const cfg = loadConfig();
+    const diff = calculateDay(cfg.startDate, cfg.timezone);
+    const statusText = (cfg.topText || `DAY {day} NGANGGUR`)
+        .replace(/\{day\}/gi, String(diff))
+        .trim() || `Hari ke-${diff}`;
+
+    targetClient.user.setActivity(statusText, { type: ActivityType.Watching });
 };
 
 // --- JALANKAN / RELOAD BOT BERDASARKAN CONFIG ---
@@ -295,10 +332,25 @@ const startOrReloadBot = async () => {
         runtimeState.botError = "";
         addLog(`[SYSTEM] Bot resmi aktif sebagai ${newClient.user.tag}!`);
 
+        updateBotPresence(newClient);
+
+        try {
+            await newClient.application?.commands.set([
+                {
+                    name: "ceknganggur",
+                    description: "Generate dan tampilkan meme counter hari ini",
+                },
+            ]);
+            addLog("[SYSTEM] Slash command /ceknganggur berhasil didaftarkan.");
+        } catch (err) {
+            addLog(`[SYSTEM] Gagal mendaftarkan slash command: ${err.message}`, true);
+        }
+
         await connectToVoice();
 
         heartbeatInterval = setInterval(async () => {
             if (client !== newClient || !newClient.isReady()) return;
+            updateBotPresence(newClient);
             const currentCfg = loadConfig();
             if (!currentCfg.channelId) return;
 
@@ -337,6 +389,29 @@ const startOrReloadBot = async () => {
                     isConnecting = false;
                     connectToVoice();
                 }
+            }
+        }
+    });
+
+    newClient.on("interactionCreate", async (interaction) => {
+        if (!interaction.isChatInputCommand()) return;
+        if (interaction.commandName === "ceknganggur") {
+            await interaction.deferReply();
+            try {
+                const { buffer, diff } = await generateCurrentMemeBuffer();
+                await interaction.editReply({
+                    content: `🔄 **[MANUAL CHECK]** Hasil generate gambar untuk hari ini:`,
+                    files: [
+                        {
+                            attachment: buffer,
+                            name: `day-${diff}-nganggur.jpg`,
+                        },
+                    ],
+                });
+                addLog(`[SYSTEM] Sukses membalas slash command /ceknganggur (Day ${diff})!`);
+            } catch (err) {
+                addLog(`[SYSTEM] Error slash command /ceknganggur: ${err.message}`, true);
+                await interaction.editReply(`❌ Terjadi eror: ${err.message}`);
             }
         }
     });

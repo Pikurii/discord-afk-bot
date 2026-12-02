@@ -29,6 +29,9 @@ RUN mkdir -p /app/data
 
 EXPOSE 3010
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3010) + '/api/auth/status').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
 # Gunakan dumb-init agar Node.js menangani sinyal shutdown (SIGTERM/SIGINT) dengan bersih
 ENTRYPOINT ["dumb-init", "--"]
 CMD ["node", "index.js"]

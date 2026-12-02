@@ -189,18 +189,54 @@
         }
         .log-line { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.03); }
         .channel-select { margin-bottom: 6px; }
+        .login-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 12, 18, 0.92);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 999;
+            padding: 16px;
+        }
+        .login-overlay.show { display: flex; }
+        .login-card {
+            width: 100%;
+            max-width: 380px;
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 24px;
+        }
+        .login-card h2 { font-size: 1.15rem; margin-bottom: 6px; }
+        .login-card p { color: var(--muted); font-size: 0.88rem; margin-bottom: 16px; }
     </style>
 </head>
 <body>
+<div class="login-overlay" id="loginOverlay">
+    <form class="login-card" id="loginForm">
+        <h2>🔒 Akses Terkunci</h2>
+        <p>Masukkan password atau PIN untuk membuka dashboard.</p>
+        <div class="alert error" id="loginError"></div>
+        <div class="form-group">
+            <label for="loginPassword">Password / PIN</label>
+            <input type="password" id="loginPassword" required autofocus />
+        </div>
+        <button type="submit" class="btn-primary" style="width: 100%;">Masuk</button>
+    </form>
+</div>
 <div class="container">
     <header>
         <div class="title-group">
             <h1>🦀 Si Krab Nganggur Bot</h1>
             <p>Panel Pengaturan &amp; Monitoring Bot Discord</p>
         </div>
-        <div class="badge" id="botBadge">
-            <span class="dot" id="botDot"></span>
-            <span id="botBadgeText">Memuat status...</span>
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <div class="badge" id="botBadge">
+                <span class="dot" id="botDot"></span>
+                <span id="botBadgeText">Memuat status...</span>
+            </div>
+            <button type="button" class="btn-secondary" id="logoutBtn" style="display: none; padding: 6px 12px; font-size: 0.82rem;">Keluar</button>
         </div>
     </header>
 
@@ -279,12 +315,34 @@
                     </div>
                 </div>
 
+                <div class="row-2">
+                    <div class="form-group">
+                        <label for="topText">Teks Atas Meme</label>
+                        <input type="text" id="topText" placeholder="DAY {day} NGANGGUR" />
+                        <div class="hint">Gunakan <code>{day}</code> untuk angka hari.</div>
+                    </div>
+                    <div class="form-group">
+                        <label for="bottomText">Teks Bawah Meme</label>
+                        <input type="text" id="bottomText" placeholder="YAA.... HARI KE-{day}" />
+                        <div class="hint">Boleh dikosongkan jika tidak perlu.</div>
+                    </div>
+                </div>
+
                 <div class="toggle-row">
                     <label class="toggle-item">
                         <input type="checkbox" id="selfMute" checked /> Self Mute
                     </label>
                     <label class="toggle-item">
                         <input type="checkbox" id="selfDeaf" checked /> Self Deaf
+                    </label>
+                </div>
+
+                <div class="form-group" style="padding-top: 12px; border-top: 1px solid var(--card-border);">
+                    <label for="dashboardPassword">Password / PIN Dashboard (Opsional)</label>
+                    <input type="password" id="dashboardPassword" placeholder="Kosongkan jika tidak ingin mengunci dashboard" autocomplete="new-password" />
+                    <div class="hint" id="passwordHint">Dashboard saat ini terbuka tanpa password.</div>
+                    <label class="toggle-item" id="clearPasswordWrap" style="display: none; margin-top: 8px; font-size: 0.84rem; color: #fca5a5;">
+                        <input type="checkbox" id="clearDashboardPassword" /> Hapus password dashboard
                     </label>
                 </div>
 
@@ -298,12 +356,21 @@
         <div class="card">
             <h2>🖼️ Preview &amp; Kontrol</h2>
             <div class="preview-box">
-                <img id="memePreview" src="/api/preview-meme" alt="Preview Meme Hari Ini" />
+                <img id="memePreview" alt="Preview Meme Hari Ini" />
             </div>
             <div class="btn-group">
                 <button type="button" class="btn-green" id="testMemeBtn">📤 Test Kirim Meme</button>
                 <button type="button" class="btn-secondary" id="reconnectBtn">🔄 Reconnect Voice</button>
                 <button type="button" class="btn-secondary" id="refreshBtn">↻ Refresh</button>
+            </div>
+
+            <div class="form-group" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--card-border);">
+                <label for="templateFile">Ganti Gambar Template Meme (Opsional)</label>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                    <input type="file" id="templateFile" accept="image/png,image/jpeg,image/webp" style="flex: 1; font-size: 0.84rem;" />
+                    <button type="button" class="btn-secondary" id="resetTemplateBtn" style="display: none;">Reset Default</button>
+                </div>
+                <div class="hint" id="templateHint">Menggunakan gambar default (mr_crab.jpg).</div>
             </div>
 
             <div class="logs-box" id="logsBox">
@@ -357,17 +424,27 @@
         }
     });
 
-    el("startDate").addEventListener("change", () => {
+    const refreshPreview = () => {
         const sd = el("startDate").value;
         const tz = el("timezone").value || "Asia/Jakarta";
-        el("memePreview").src = `/api/preview-meme?startDate=${encodeURIComponent(sd)}&timezone=${encodeURIComponent(tz)}&t=${Date.now()}`;
-    });
+        const top = el("topText").value;
+        const bottom = el("bottomText").value;
+        el("memePreview").src = `/api/preview-meme?startDate=${encodeURIComponent(sd)}&timezone=${encodeURIComponent(tz)}&topText=${encodeURIComponent(top)}&bottomText=${encodeURIComponent(bottom)}&t=${Date.now()}`;
+    };
+
+    el("startDate").addEventListener("change", refreshPreview);
+    el("topText").addEventListener("input", refreshPreview);
+    el("bottomText").addEventListener("input", refreshPreview);
 
     let formInitialized = false;
 
     const loadStatus = async (forceFillForm = false) => {
         try {
             const res = await fetch("/api/status");
+            if (res.status === 401) {
+                el("loginOverlay").classList.add("show");
+                return;
+            }
             const data = await res.json();
             const { state, config, currentDay, guilds } = data;
 
@@ -389,8 +466,20 @@
             }
 
             el("statBotTag").textContent = state.botTag || (state.botError ? `Error: ${state.botError}` : "Belum Login");
+
+            const formatUptime = (sinceMs) => {
+                if (!sinceMs) return "";
+                const totalSec = Math.max(0, Math.floor((Date.now() - sinceMs) / 1000));
+                const days = Math.floor(totalSec / 86400);
+                const hours = Math.floor((totalSec % 86400) / 3600);
+                const mins = Math.floor((totalSec % 3600) / 60);
+                if (days > 0) return ` (${days}h ${hours}j)`;
+                if (hours > 0) return ` (${hours}j ${mins}m)`;
+                return ` (${mins}m)`;
+            };
+
             el("statVoice").textContent = state.voiceStatus === "terhubung"
-                ? `🟢 ${state.voiceChannelName || config.channelId}`
+                ? `🟢 ${state.voiceChannelName || config.channelId}${formatUptime(state.voiceConnectedAt)}`
                 : `⚪ ${state.voiceStatus || "Terputus"}`;
             el("statDay").textContent = currentDay !== null ? `DAY ${currentDay}` : "-";
             el("statCron").textContent = `${config.cron} (${config.timezone})`;
@@ -404,8 +493,22 @@
                 el("startDate").value = config.startDate || "";
                 el("timezone").value = config.timezone || "Asia/Jakarta";
                 el("cron").value = config.cron || "0 3 * * *";
+                el("topText").value = config.topText ?? "";
+                el("bottomText").value = config.bottomText ?? "";
                 el("selfMute").checked = Boolean(config.selfMute);
                 el("selfDeaf").checked = Boolean(config.selfDeaf);
+
+                el("resetTemplateBtn").style.display = config.hasCustomImage ? "inline-block" : "none";
+                el("templateHint").textContent = config.hasCustomImage
+                    ? "Menggunakan gambar template kustom."
+                    : "Menggunakan gambar default (mr_crab.jpg).";
+
+                el("logoutBtn").style.display = config.hasDashboardPassword ? "inline-block" : "none";
+                el("clearPasswordWrap").style.display = config.hasDashboardPassword ? "flex" : "none";
+                el("clearDashboardPassword").checked = false;
+                el("passwordHint").textContent = config.hasDashboardPassword
+                    ? "Password aktif. Kosongkan kolom jika tidak ingin mengganti."
+                    : "Dashboard saat ini terbuka tanpa password.";
 
                 const presetEl = el("cronPreset");
                 const hasPreset = Array.from(presetEl.options).some((o) => o.value === config.cron);
@@ -447,8 +550,12 @@
                 startDate: el("startDate").value.trim(),
                 timezone: el("timezone").value.trim(),
                 cron: el("cron").value.trim(),
+                topText: el("topText").value,
+                bottomText: el("bottomText").value,
                 selfMute: el("selfMute").checked,
                 selfDeaf: el("selfDeaf").checked,
+                dashboardPassword: el("dashboardPassword").value,
+                clearDashboardPassword: el("clearDashboardPassword").checked,
             };
 
             const res = await fetch("/api/config", {
@@ -460,6 +567,7 @@
             if (!res.ok) throw new Error(data.error || "Gagal menyimpan");
 
             el("token").value = "";
+            el("dashboardPassword").value = "";
             showAlert(data.message, "success");
             el("memePreview").src = `/api/preview-meme?t=${Date.now()}`;
             await loadStatus(true);
@@ -502,12 +610,96 @@
     });
 
     el("refreshBtn").addEventListener("click", () => {
-        el("memePreview").src = `/api/preview-meme?t=${Date.now()}`;
+        refreshPreview();
         loadStatus(false);
     });
 
-    loadStatus(true);
-    setInterval(() => loadStatus(false), 5000);
+    el("templateFile").addEventListener("change", async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async () => {
+            try {
+                const res = await fetch("/api/upload-template", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ image: reader.result }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || "Gagal upload gambar");
+                showAlert(data.message, "success");
+                refreshPreview();
+                await loadStatus(true);
+            } catch (err) {
+                showAlert(err.message, "error");
+            } finally {
+                el("templateFile").value = "";
+            }
+        };
+        reader.readAsDataURL(file);
+    });
+
+    el("resetTemplateBtn").addEventListener("click", async () => {
+        try {
+            const res = await fetch("/api/reset-template", { method: "POST" });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Gagal reset gambar");
+            showAlert(data.message, "success");
+            refreshPreview();
+            await loadStatus(true);
+        } catch (err) {
+            showAlert(err.message, "error");
+        }
+    });
+
+    el("loginForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const errBox = el("loginError");
+        errBox.classList.remove("show");
+        try {
+            const res = await fetch("/api/auth/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ password: el("loginPassword").value }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Login gagal");
+            el("loginPassword").value = "";
+            el("loginOverlay").classList.remove("show");
+            refreshPreview();
+            await loadStatus(true);
+        } catch (err) {
+            errBox.textContent = err.message;
+            errBox.classList.add("show");
+        }
+    });
+
+    el("logoutBtn").addEventListener("click", async () => {
+        await fetch("/api/auth/logout", { method: "POST" });
+        el("loginOverlay").classList.add("show");
+    });
+
+    const initDashboard = async () => {
+        try {
+            const authRes = await fetch("/api/auth/status");
+            const auth = await authRes.json();
+            if (auth.authRequired && !auth.authenticated) {
+                el("loginOverlay").classList.add("show");
+                return;
+            }
+            refreshPreview();
+            await loadStatus(true);
+        } catch (err) {
+            console.error(err);
+        }
+    };
+
+    initDashboard();
+    setInterval(() => {
+        if (!el("loginOverlay").classList.contains("show")) {
+            loadStatus(false);
+        }
+    }, 5000);
 </script>
 </body>
 </html>

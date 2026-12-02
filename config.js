@@ -15,7 +15,13 @@ const getDefaultConfig = () => ({
     timezone: process.env.TZ?.trim() || "Asia/Jakarta",
     selfMute: process.env.SELF_MUTE ? process.env.SELF_MUTE === "true" : true,
     selfDeaf: process.env.SELF_DEAF ? process.env.SELF_DEAF === "true" : true,
+    topText: "DAY {day} NGANGGUR",
+    bottomText: "YAA.... HARI KE-{day}",
+    customImage: "",
+    dashboardPassword: process.env.DASHBOARD_PASSWORD?.trim() || "",
 });
+
+export const getDataDir = () => DATA_DIR;
 
 export const loadConfig = () => {
     const defaults = getDefaultConfig();
@@ -34,6 +40,10 @@ export const loadConfig = () => {
                 timezone: (parsed.timezone ?? defaults.timezone).trim() || "Asia/Jakarta",
                 selfMute: typeof parsed.selfMute === "boolean" ? parsed.selfMute : defaults.selfMute,
                 selfDeaf: typeof parsed.selfDeaf === "boolean" ? parsed.selfDeaf : defaults.selfDeaf,
+                topText: typeof parsed.topText === "string" ? parsed.topText : defaults.topText,
+                bottomText: typeof parsed.bottomText === "string" ? parsed.bottomText : defaults.bottomText,
+                customImage: typeof parsed.customImage === "string" ? parsed.customImage.trim() : defaults.customImage,
+                dashboardPassword: typeof parsed.dashboardPassword === "string" ? parsed.dashboardPassword : defaults.dashboardPassword,
             };
         }
     } catch (error) {
@@ -56,6 +66,14 @@ export const saveConfig = (newConfig) => {
         timezone: typeof newConfig.timezone === "string" && newConfig.timezone.trim() !== "" ? newConfig.timezone.trim() : current.timezone,
         selfMute: typeof newConfig.selfMute === "boolean" ? newConfig.selfMute : current.selfMute,
         selfDeaf: typeof newConfig.selfDeaf === "boolean" ? newConfig.selfDeaf : current.selfDeaf,
+        topText: typeof newConfig.topText === "string" ? newConfig.topText : current.topText,
+        bottomText: typeof newConfig.bottomText === "string" ? newConfig.bottomText : current.bottomText,
+        customImage: typeof newConfig.customImage === "string" ? newConfig.customImage.trim() : current.customImage,
+        dashboardPassword: newConfig.clearDashboardPassword === true
+            ? ""
+            : typeof newConfig.dashboardPassword === "string" && newConfig.dashboardPassword !== ""
+                ? newConfig.dashboardPassword
+                : current.dashboardPassword,
     };
 
     if (!fs.existsSync(DATA_DIR)) {

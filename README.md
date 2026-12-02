@@ -1,14 +1,14 @@
 # Krab Nganggur Bot
 
-A Discord bot built with Node.js to keep a persistent 24/7 presence in a voice channel while generating and posting daily milestone meme images. Includes a built-in web dashboard for configuration, live status monitoring, and manual testing.
+A Discord bot built with Node.js to keep a persistent 24/7 presence in a voice channel while generating and posting daily milestone meme images. Includes a built-in web dashboard for configuration, template customization, live status monitoring, and manual testing.
 
 ## Features
 
-- **Persistent Voice Presence**: Automatically joins a configured voice channel on startup and reconnects with exponential backoff if disconnected or moved.
-- **Keep-Alive Heartbeat**: Periodically verifies connection health and refreshes voice networking state every 3 minutes.
+- **Persistent Voice Presence**: Automatically joins a configured voice channel on startup and reconnects with exponential backoff and anti-flapping cooldowns if disconnected or moved.
+- **Keep-Alive Heartbeat & Status**: Verifies connection health every 3 minutes, tracks voice uptime, and updates the bot's Discord activity status to reflect the current day count.
 - **Automated Daily Memes**: Generates custom meme images using `node-canvas` based on a configurable start date and posts them on a cron schedule.
-- **Web Dashboard**: Built-in HTTP interface (default port `3010`) for managing bot token, selecting Discord servers and channels from dropdowns, adjusting schedules, previewing generated images, and viewing runtime logs.
-- **Manual Command**: Supports the `!ceknganggur` chat command to generate and post the current day's meme on demand.
+- **Web Dashboard**: Built-in HTTP interface (default port `3010`) with optional password protection for managing the bot token, selecting Discord servers and channels from dropdowns, customizing meme text (`{day}`) and template images, previewing output, and viewing runtime logs.
+- **Commands**: Supports both the `/ceknganggur` slash command and the `!ceknganggur` prefix command to generate and post the current day's meme on demand.
 
 ## Tech Stack
 
@@ -38,7 +38,7 @@ A Discord bot built with Node.js to keep a persistent 24/7 presence in a voice c
 
 4. Enter your Discord bot token, save the configuration, then select your target voice channel, text channel, start date, and cron schedule from the dashboard.
 
-Configuration is persisted in `./data/config.json` via a Docker volume mount.
+Configuration and uploaded template images are persisted in `./data` via a Docker volume mount.
 
 ## Local Development
 
@@ -58,6 +58,7 @@ Settings can be managed either through the web dashboard (`data/config.json`) or
 | Variable | Description | Default |
 | :--- | :--- | :--- |
 | `PORT` | Port for the web dashboard | `3010` |
+| `DASHBOARD_PASSWORD` | Optional password or PIN to lock the web dashboard | - |
 | `TOKEN` | Discord bot token | - |
 | `CHANNEL_ID` | Target voice channel ID | - |
 | `TEXT_CHANNEL_ID` | Target text channel ID for daily memes | - |
@@ -71,8 +72,9 @@ Settings can be managed either through the web dashboard (`data/config.json`) or
 
 1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications).
 2. Under the **Bot** tab, enable the **Message Content Intent** (and **Server Members** / **Presence** if needed).
-3. Invite the bot to your server with `View Channels`, `Connect`, `Speak`, `Send Messages`, and `Attach Files` permissions.
+3. Invite the bot to your server using the `bot` and `applications.commands` scopes with `View Channels`, `Connect`, `Speak`, `Send Messages`, and `Attach Files` permissions.
 
 ## Commands
 
-- `!ceknganggur` — Generates and sends the meme for the current day count to the configured text channel.
+- `/ceknganggur` — Slash command that generates and replies with the meme for the current day count.
+- `!ceknganggur` — Prefix command that generates and sends the meme for the current day count to the configured text channel.
